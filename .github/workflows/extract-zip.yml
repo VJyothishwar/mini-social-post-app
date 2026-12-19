@@ -1,0 +1,41 @@
+name: Extract app zip
+on:
+  push:
+    paths:
+      - 'mini-social-post.zip'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract zip into repository
+        run: |
+          set -e
+          mkdir -p /tmp/app
+          unzip -o mini-social-post.zip -d /tmp/app
+          rm -rf /tmp/app/__MACOSX
+          find /tmp/app -name '.DS_Store' -delete
+          SRC=/tmp/app
+          if [ ! -d "$SRC/frontend" ] && [ ! -d "$SRC/backend" ]; then
+            COUNT=$(find "$SRC" -mindepth 1 -maxdepth 1 -type d | wc -l)
+            FILES=$(find "$SRC" -mindepth 1 -maxdepth 1 -type f | wc -l)
+            if [ "$COUNT" = "1" ] && [ "$FILES" = "0" ]; then
+              SRC=$(find "$SRC" -mindepth 1 -maxdepth 1 -type d)
+            fi
+          fi
+          echo "Source directory: $SRC"
+          ls -la "$SRC"
+          rsync -a --exclude '.git/' --exclude 'node_modules/' --exclude '.env' --exclude '.env.*' --exclude 'mini-social-post.zip' "$SRC"/ ./
+          printf 'node_modules/\n.env\n.env.*\n!.env.example\ndist/\n' >> .gitignore
+          rm -f mini-social-post.zip
+          find . -path ./.git -prune -o -type f -name '.env' -print -delete
+          find . -path ./.git -prune -o -type f -name '.env.*' ! -name '.env.example' -print -delete
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git status --short
+          git commit -m 'Add Mini Social Post app code' || echo 'Nothing to commit'
+          git push
